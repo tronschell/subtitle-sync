@@ -17,6 +17,9 @@ const pattern = (lines, ratio) => {
 }
 
 export function align(speech, lines, { maxOffset = 600 } = {}) {
+  const noMatch = { ratio: 1, offset: 0, score: 0, confidence: 0 }
+  // A constant (or empty) speech trace has no timing information to correlate.
+  if (speech.every((v) => v === speech[0])) return noMatch
   const patterns = RATIOS.map((ratio) => ({ ratio, values: pattern(lines, ratio) }))
   const fft = new FFT(speech.length + Math.max(...patterns.map((p) => p.values.length)))
   const heard = fft.forward(centered(speech))
@@ -28,10 +31,11 @@ export function align(speech, lines, { maxOffset = 600 } = {}) {
     const at = (shift) => scores[(shift + fft.size) % fft.size]
     let peak = -reach
     for (let shift = -reach; shift <= reach; shift++) if (at(shift) > at(peak)) peak = shift
-    if (best && at(peak) <= best.score) continue
+    const score = at(peak)
+    if (!Number.isFinite(score) || score <= 0 || (best && score <= best.score)) continue
     let second = 0
     for (let shift = -reach; shift <= reach; shift++) if (Math.abs(shift - peak) > apart) second = Math.max(second, at(shift))
-    best = { ratio, offset: peak * STEP, score: at(peak), confidence: Math.max(0, 1 - second / at(peak)) }
+    best = { ratio, offset: peak * STEP, score, confidence: Math.max(0, 1 - second / score) }
   }
-  return best
+  return best ?? noMatch
 }
